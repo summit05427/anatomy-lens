@@ -14,7 +14,6 @@ let lang: Lang = detect();
 type Dict = Record<string, string>;
 
 const EN: Dict = {
-  "brand.sub": "Live anatomy overlay",
   "intro.desc": "See the skull, brain and muscles inside your own head, tracked live through your camera. Hold a hand up to see its bones.",
   "intro.start": "Start camera",
   "panel.layers": "Layers",
@@ -66,6 +65,8 @@ const EN: Dict = {
   "err.noCamera": "This browser will not give this page a camera. Try Chrome or Edge.",
   "err.load": "Could not load the {stage}: {msg}",
   "err.tracker": "The tracker hit an error: {msg}",
+  "loader.title": "Loading",
+  "loader.stage": "Loading {stage}…",
   "stage.camera": "camera",
   "stage.engine": "3D engine",
   "stage.trackers": "trackers",
@@ -91,7 +92,6 @@ const EN: Dict = {
 };
 
 const ZH: Dict = {
-  "brand.sub": "实时解剖透视",
   "intro.desc": "透过摄像头实时看到自己头骨、脑与肌肉的位置。抬起手，还能看到手指的骨骼。",
   "intro.start": "启动摄像头",
   "panel.layers": "图层",
@@ -143,6 +143,8 @@ const ZH: Dict = {
   "err.noCamera": "当前浏览器不允许本页面使用摄像头，请使用 Chrome 或 Edge。",
   "err.load": "无法加载{stage}：{msg}",
   "err.tracker": "追踪器出错：{msg}",
+  "loader.title": "加载中",
+  "loader.stage": "正在加载 {stage}…",
   "stage.camera": "摄像头",
   "stage.engine": "3D 引擎",
   "stage.trackers": "追踪器",

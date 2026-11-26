@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AnatomyLens</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/500.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/600.css">
@@ -38,12 +39,17 @@
   .app.collapsed { --rail:54px; }
   .app.collapsed .rail { flex-basis:54px; width:54px; }
 
-  .rail-head { display:flex; align-items:center; justify-content:space-between; gap:8px;
-               padding:16px 15px 14px; border-bottom:1px solid var(--line); }
-  .brand { min-width:0; overflow:hidden; }
-  .brand strong { display:block; font-size:13.5px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; }
-  .brand span { display:block; margin-top:5px; font-size:11px; color:var(--label); letter-spacing:.05em; white-space:nowrap; }
-  .head-actions { display:flex; gap:6px; flex:0 0 auto; }
+  .rail-head { position:relative; display:flex; align-items:center; justify-content:center;
+               padding:20px 14px; border-bottom:1px solid var(--line); }
+  .brand { margin:0; min-width:0; font-size:19px; font-weight:700; letter-spacing:.1em;
+           line-height:1.2; text-align:center; white-space:nowrap; }
+  /* 品牌字标：荧光绿渐变 + 极轻光晕 */
+  .brand .wordmark { background:linear-gradient(100deg,#e4ffb0 0%,#a3e635 34%,#10b981 76%,#a3e635 100%);
+                     -webkit-background-clip:text; background-clip:text;
+                     color:transparent; -webkit-text-fill-color:transparent;
+                     filter:drop-shadow(0 0 10px rgba(163,230,53,.18)); }
+  .head-actions { position:absolute; right:14px; top:50%; transform:translateY(-50%);
+                  display:flex; gap:6px; }
   .icon-btn { display:grid; place-items:center; min-width:28px; height:28px; padding:0 7px;
               font:inherit; font-size:11.5px; font-weight:500; color:var(--fg-2);
               background:transparent; border:1px solid var(--line); border-radius:7px; cursor:pointer;
@@ -64,6 +70,7 @@
 
   .app.collapsed .brand { display:none; }
   .app.collapsed .rail-head { justify-content:center; padding:14px 0; }
+  .app.collapsed .head-actions { position:static; transform:none; }
   .app.collapsed .rail-body { display:none; }
 
   .rail-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
@@ -72,6 +79,18 @@
   .rail-body::-webkit-scrollbar { width:8px; }
   .rail-body::-webkit-scrollbar-thumb { background:#2f343c; border-radius:8px; border:2px solid var(--panel); }
   .rail-body::-webkit-scrollbar-track { background:transparent; }
+
+  /* 加载状态：强调色卡片 + 旋转指示 */
+  .loader { display:flex; align-items:center; gap:11px; padding:12px 13px;
+            background:linear-gradient(135deg, rgba(163,230,53,.14), rgba(163,230,53,.05));
+            border:1px solid rgba(163,230,53,.38); border-radius:10px;
+            box-shadow:0 0 0 1px rgba(163,230,53,.06), 0 6px 18px rgba(0,0,0,.35); }
+  .loader .spinner { width:16px; height:16px; flex:none; border-radius:50%;
+                     border:2px solid rgba(163,230,53,.22); border-top-color:var(--accent);
+                     animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loader b { display:block; font-size:12.5px; font-weight:600; color:var(--accent); letter-spacing:.04em; }
+  .loader-copy span { display:block; margin-top:2px; font-size:11.5px; color:var(--fg-2); }
 
   /* 卡片：顶部/左侧更亮的一线模拟金属厚度，底色比面板亮一级 */
   .group { background:var(--card); border:1px solid var(--line);
@@ -199,16 +218,20 @@
 
   <aside class="rail" id="rail">
     <div class="rail-head">
-      <div class="brand">
-        <strong>AnatomyLens</strong>
-        <span data-i18n="brand.sub"></span>
-      </div>
+      <h1 class="brand"><span class="wordmark">AnatomyLens</span></h1>
       <div class="head-actions">
         <button class="icon-btn" id="lang" data-i18n-label="ui.language" type="button"></button>
       </div>
     </div>
 
     <div class="rail-body">
+      <div class="loader" id="loader" role="status" aria-live="polite" aria-busy="true" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <div class="loader-copy">
+          <b data-i18n="loader.title"></b>
+          <span id="loaderStage"></span>
+        </div>
+      </div>
       <section class="group">
         <h3 data-i18n="panel.layers"></h3>
         <div class="chips">

@@ -1,5 +1,5 @@
 // 入口与装配：只有这里知道各模块的初始化顺序。
-import { $, video, setStatus } from "./dom";
+import { $, video, setStatus, showLoader, hideLoader } from "./dom";
 import { view } from "./runtime";
 import { THREE_URL } from "./config";
 import { syncUI, bindUI } from "./state";
@@ -9,7 +9,7 @@ import { buildHead, initHeadMath } from "./head";
 import { buildHands, initHandMath } from "./hands";
 import { initLabelMath } from "./labels";
 import { applyStyle } from "./materials";
-import { initPointer, loadTrackers, liveLoop, hasHandTracker } from "./loop";
+import { initPointer, loadTrackers, liveLoop } from "./loop";
 import { demoLoop } from "./demo";
 import { applyI18n, bindLangToggle, t, tf } from "./i18n";
 
@@ -58,6 +58,7 @@ async function boot(): Promise<void> {
 $("start").onclick = async () => {
   $<HTMLButtonElement>("start").disabled = true;
   let stageKey = "stage.camera";
+  showLoader(stageKey);
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(t("err.noCamera"));
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -66,14 +67,18 @@ $("start").onclick = async () => {
     await video.play();
     if (video.videoWidth && video.videoHeight) stage.style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
     $("intro").hidden = true;
-    stageKey = "stage.engine";
+    stageKey = "stage.engine"; showLoader(stageKey);
     await boot();
-    stageKey = "stage.trackers";
-    await loadTrackers();
-    if (!hasHandTracker()) $<HTMLInputElement>("L_hands").disabled = true;
+    stageKey = "stage.trackers"; showLoader(stageKey);
+    let handReady = false;
+    await loadTrackers(ok => { handReady = ok; $<HTMLInputElement>("L_hands").disabled = !ok; });
+    if (!handReady) $<HTMLInputElement>("L_hands").disabled = true;
     resize();
     liveLoop();
+    // 等首帧渲染完成再收起加载状态，避免出现"空画面 + 无提示"
+    requestAnimationFrame(() => requestAnimationFrame(hideLoader));
   } catch (err: any) {
+    hideLoader();
     $<HTMLButtonElement>("start").disabled = false; $("intro").hidden = false;
     const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
     const msg = err && err.message ? err.message : String(err);
@@ -81,4 +86,8 @@ $("start").onclick = async () => {
   }
 };
 
-if (DEMO) boot().then(demoLoop).catch((e: any) => setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"));
+if (DEMO) {
+  showLoader("stage.engine");
+  boot().then(demoLoop).then(() => requestAnimationFrame(() => requestAnimationFrame(hideLoader)))
+    .catch((e: any) => { hideLoader(); setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"); });
+}

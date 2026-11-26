@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AnatomyLens</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/500.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/600.css">
@@ -38,12 +39,17 @@
   .app.collapsed { --rail:54px; }
   .app.collapsed .rail { flex-basis:54px; width:54px; }
 
-  .rail-head { display:flex; align-items:center; justify-content:space-between; gap:8px;
-               padding:16px 15px 14px; border-bottom:1px solid var(--line); }
-  .brand { min-width:0; overflow:hidden; }
-  .brand strong { display:block; font-size:13.5px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; }
-  .brand span { display:block; margin-top:5px; font-size:11px; color:var(--label); letter-spacing:.05em; white-space:nowrap; }
-  .head-actions { display:flex; gap:6px; flex:0 0 auto; }
+  .rail-head { position:relative; display:flex; align-items:center; justify-content:center;
+               padding:20px 14px; border-bottom:1px solid var(--line); }
+  .brand { margin:0; min-width:0; font-size:19px; font-weight:700; letter-spacing:.1em;
+           line-height:1.2; text-align:center; white-space:nowrap; }
+  /* 品牌字标：荧光绿渐变 + 极轻光晕 */
+  .brand .wordmark { background:linear-gradient(100deg,#e4ffb0 0%,#a3e635 34%,#10b981 76%,#a3e635 100%);
+                     -webkit-background-clip:text; background-clip:text;
+                     color:transparent; -webkit-text-fill-color:transparent;
+                     filter:drop-shadow(0 0 10px rgba(163,230,53,.18)); }
+  .head-actions { position:absolute; right:14px; top:50%; transform:translateY(-50%);
+                  display:flex; gap:6px; }
   .icon-btn { display:grid; place-items:center; min-width:28px; height:28px; padding:0 7px;
               font:inherit; font-size:11.5px; font-weight:500; color:var(--fg-2);
               background:transparent; border:1px solid var(--line); border-radius:7px; cursor:pointer;
@@ -64,6 +70,7 @@
 
   .app.collapsed .brand { display:none; }
   .app.collapsed .rail-head { justify-content:center; padding:14px 0; }
+  .app.collapsed .head-actions { position:static; transform:none; }
   .app.collapsed .rail-body { display:none; }
 
   .rail-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
@@ -72,6 +79,18 @@
   .rail-body::-webkit-scrollbar { width:8px; }
   .rail-body::-webkit-scrollbar-thumb { background:#2f343c; border-radius:8px; border:2px solid var(--panel); }
   .rail-body::-webkit-scrollbar-track { background:transparent; }
+
+  /* 加载状态：强调色卡片 + 旋转指示 */
+  .loader { display:flex; align-items:center; gap:11px; padding:12px 13px;
+            background:linear-gradient(135deg, rgba(163,230,53,.14), rgba(163,230,53,.05));
+            border:1px solid rgba(163,230,53,.38); border-radius:10px;
+            box-shadow:0 0 0 1px rgba(163,230,53,.06), 0 6px 18px rgba(0,0,0,.35); }
+  .loader .spinner { width:16px; height:16px; flex:none; border-radius:50%;
+                     border:2px solid rgba(163,230,53,.22); border-top-color:var(--accent);
+                     animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loader b { display:block; font-size:12.5px; font-weight:600; color:var(--accent); letter-spacing:.04em; }
+  .loader-copy span { display:block; margin-top:2px; font-size:11.5px; color:var(--fg-2); }
 
   /* 卡片：顶部/左侧更亮的一线模拟金属厚度，底色比面板亮一级 */
   .group { background:var(--card); border:1px solid var(--line);
@@ -199,16 +218,20 @@
 
   <aside class="rail" id="rail">
     <div class="rail-head">
-      <div class="brand">
-        <strong>AnatomyLens</strong>
-        <span data-i18n="brand.sub"></span>
-      </div>
+      <h1 class="brand"><span class="wordmark">AnatomyLens</span></h1>
       <div class="head-actions">
         <button class="icon-btn" id="lang" data-i18n-label="ui.language" type="button"></button>
       </div>
     </div>
 
     <div class="rail-body">
+      <div class="loader" id="loader" role="status" aria-live="polite" aria-busy="true" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <div class="loader-copy">
+          <b data-i18n="loader.title"></b>
+          <span id="loaderStage"></span>
+        </div>
+      </div>
       <section class="group">
         <h3 data-i18n="panel.layers"></h3>
         <div class="chips">
@@ -363,84 +386,6 @@
 </div>
 
 <script type="module">
-// src/dom.ts
-var $ = (id) => document.getElementById(id);
-var statusEl = $("status");
-var video = $("video");
-var stage = $("stage");
-function setStatus(text, cls) {
-  const bad = cls === "bad";
-  statusEl.textContent = bad ? text : "";
-  statusEl.className = cls || "";
-  statusEl.hidden = !bad;
-}
-
-// src/runtime.ts
-var view = {
-  THREE: null,
-  renderer: null,
-  headScene: null,
-  handScene: null,
-  cam: null,
-  ortho: null,
-  W: 640,
-  H: 480,
-  baseProj: null
-};
-var head = {
-  group: null,
-  jawPivot: null,
-  meshes: {},
-  jawM: null,
-  found: false,
-  pos: null,
-  quat: null,
-  scl: null,
-  fitS: 1,
-  fitX: 0,
-  fitY: 0,
-  jaw: 0
-};
-var hands = { rigs: [] };
-var clip = { on: 0, x: 1, y: 0, w: 0 };
-
-// src/config.ts
-var THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-var MODELS = "https://storage.googleapis.com/mediapipe-models/";
-var FACE_MODEL = MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-var HAND_MODEL = MODELS + "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
-var CAMERA_FOV = 63;
-var DEFAULTS = {
-  skull: true,
-  brain: false,
-  muscles: false,
-  eyes: true,
-  outline: true,
-  hands: true,
-  style: "xray",
-  bright: 1,
-  real: 0.12,
-  feather: 0.2,
-  reveal: "whole",
-  cut: 0.5,
-  showdata: false,
-  fs: 1,
-  fw: 1,
-  fh: 1,
-  fd: 1,
-  fx: 0,
-  fy: 0,
-  fz: 0,
-  labels: false
-};
-var LAYERS = ["skull", "brain", "muscles", "eyes", "outline", "hands"];
-var SLIDERS = ["bright", "real", "feather", "cut", "fs", "fw", "fh", "fd", "fx", "fy", "fz"];
-var XRAY_GAIN = { outline: 0.55, muscles: 0.5, cerebrum: 0.36, hindbrain: 0.6, eyes: 0.9 };
-var BONES = [[1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]];
-var HEAD_C = [0, 3.2, -4.8];
-var LABEL_COLOR = { skull: "#d9f0ff", brain: "#ffc2d6", muscles: "#ffb3aa", eyes: "#fff3a8", hands: "#d9f0ff" };
-
 // src/i18n.ts
 var STORAGE_KEY = "anatomylens_lang";
 function detect() {
@@ -450,7 +395,6 @@ function detect() {
 }
 var lang = detect();
 var EN = {
-  "brand.sub": "Live anatomy overlay",
   "intro.desc": "See the skull, brain and muscles inside your own head, tracked live through your camera. Hold a hand up to see its bones.",
   "intro.start": "Start camera",
   "panel.layers": "Layers",
@@ -502,6 +446,8 @@ var EN = {
   "err.noCamera": "This browser will not give this page a camera. Try Chrome or Edge.",
   "err.load": "Could not load the {stage}: {msg}",
   "err.tracker": "The tracker hit an error: {msg}",
+  "loader.title": "Loading",
+  "loader.stage": "Loading {stage}\u2026",
   "stage.camera": "camera",
   "stage.engine": "3D engine",
   "stage.trackers": "trackers",
@@ -526,7 +472,6 @@ var EN = {
   "diag.hands": "hands"
 };
 var ZH = {
-  "brand.sub": "\u5B9E\u65F6\u89E3\u5256\u900F\u89C6",
   "intro.desc": "\u900F\u8FC7\u6444\u50CF\u5934\u5B9E\u65F6\u770B\u5230\u81EA\u5DF1\u5934\u9AA8\u3001\u8111\u4E0E\u808C\u8089\u7684\u4F4D\u7F6E\u3002\u62AC\u8D77\u624B\uFF0C\u8FD8\u80FD\u770B\u5230\u624B\u6307\u7684\u9AA8\u9ABC\u3002",
   "intro.start": "\u542F\u52A8\u6444\u50CF\u5934",
   "panel.layers": "\u56FE\u5C42",
@@ -578,6 +523,8 @@ var ZH = {
   "err.noCamera": "\u5F53\u524D\u6D4F\u89C8\u5668\u4E0D\u5141\u8BB8\u672C\u9875\u9762\u4F7F\u7528\u6444\u50CF\u5934\uFF0C\u8BF7\u4F7F\u7528 Chrome \u6216 Edge\u3002",
   "err.load": "\u65E0\u6CD5\u52A0\u8F7D{stage}\uFF1A{msg}",
   "err.tracker": "\u8FFD\u8E2A\u5668\u51FA\u9519\uFF1A{msg}",
+  "loader.title": "\u52A0\u8F7D\u4E2D",
+  "loader.stage": "\u6B63\u5728\u52A0\u8F7D {stage}\u2026",
   "stage.camera": "\u6444\u50CF\u5934",
   "stage.engine": "3D \u5F15\u64CE",
   "stage.trackers": "\u8FFD\u8E2A\u5668",
@@ -672,6 +619,95 @@ function bindLangToggle(btn, onChange) {
   btn.addEventListener("click", () => setLang(lang === "zh" ? "en" : "zh", onChange));
   applyI18n();
 }
+
+// src/dom.ts
+var $ = (id) => document.getElementById(id);
+var statusEl = $("status");
+var video = $("video");
+var stage = $("stage");
+var loaderEl = $("loader");
+var loaderStageEl = $("loaderStage");
+function setStatus(text, cls) {
+  const bad = cls === "bad";
+  statusEl.textContent = bad ? text : "";
+  statusEl.className = cls || "";
+  statusEl.hidden = !bad;
+}
+function showLoader(stageKey) {
+  loaderStageEl.textContent = stageKey ? tf("loader.stage", { stage: t(stageKey) }) : "";
+  loaderEl.setAttribute("aria-busy", "true");
+  loaderEl.hidden = false;
+}
+function hideLoader() {
+  loaderEl.setAttribute("aria-busy", "false");
+  loaderEl.hidden = true;
+}
+
+// src/runtime.ts
+var view = {
+  THREE: null,
+  renderer: null,
+  headScene: null,
+  handScene: null,
+  cam: null,
+  ortho: null,
+  W: 640,
+  H: 480,
+  baseProj: null
+};
+var head = {
+  group: null,
+  jawPivot: null,
+  meshes: {},
+  jawM: null,
+  found: false,
+  pos: null,
+  quat: null,
+  scl: null,
+  fitS: 1,
+  fitX: 0,
+  fitY: 0,
+  jaw: 0
+};
+var hands = { rigs: [] };
+var clip = { on: 0, x: 1, y: 0, w: 0 };
+
+// src/config.ts
+var THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+var MODELS = "https://storage.googleapis.com/mediapipe-models/";
+var FACE_MODEL = MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+var HAND_MODEL = MODELS + "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+var CAMERA_FOV = 63;
+var DEFAULTS = {
+  skull: true,
+  brain: false,
+  muscles: false,
+  eyes: true,
+  outline: true,
+  hands: true,
+  style: "xray",
+  bright: 1,
+  real: 0.12,
+  feather: 0.2,
+  reveal: "whole",
+  cut: 0.5,
+  showdata: false,
+  fs: 1,
+  fw: 1,
+  fh: 1,
+  fd: 1,
+  fx: 0,
+  fy: 0,
+  fz: 0,
+  labels: false
+};
+var LAYERS = ["skull", "brain", "muscles", "eyes", "outline", "hands"];
+var SLIDERS = ["bright", "real", "feather", "cut", "fs", "fw", "fh", "fd", "fx", "fy", "fz"];
+var XRAY_GAIN = { outline: 0.55, muscles: 0.5, cerebrum: 0.36, hindbrain: 0.6, eyes: 0.9 };
+var BONES = [[1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]];
+var HEAD_C = [0, 3.2, -4.8];
+var LABEL_COLOR = { skull: "#d9f0ff", brain: "#ffc2d6", muscles: "#ffb3aa", eyes: "#fff3a8", hands: "#d9f0ff" };
 
 // src/state.ts
 var STORAGE_KEY2 = "anatomylens_settings";
@@ -1329,9 +1365,6 @@ var frames = 0;
 var fps = 0;
 var fpsAt = 0;
 var dataAt = 0;
-function hasHandTracker() {
-  return !!handTracker;
-}
 function initPointer() {
   const stage3 = $("stage");
   stage3.addEventListener("pointermove", (e) => {
@@ -1342,7 +1375,7 @@ function initPointer() {
     pointer = null;
   });
 }
-async function loadTrackers() {
+async function loadTrackers(onHandReady) {
   const vision = await import(
     /* @vite-ignore */
     MP + "/vision_bundle.mjs"
@@ -1365,15 +1398,18 @@ async function loadTrackers() {
   } catch (e) {
     faceTracker = await mkFace("CPU");
   }
-  try {
+  void (async () => {
     try {
-      handTracker = await mkHand("GPU");
+      try {
+        handTracker = await mkHand("GPU");
+      } catch (e) {
+        handTracker = await mkHand("CPU");
+      }
     } catch (e) {
-      handTracker = await mkHand("CPU");
+      handTracker = null;
     }
-  } catch (e) {
-    handTracker = null;
-  }
+    onHandReady?.(!!handTracker);
+  })();
 }
 function liveLoop() {
   let lastTime = -1, lostAt = 0, errored = false;
@@ -1629,6 +1665,7 @@ async function boot() {
 $("start").onclick = async () => {
   $("start").disabled = true;
   let stageKey = "stage.camera";
+  showLoader(stageKey);
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(t("err.noCamera"));
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -1640,13 +1677,21 @@ $("start").onclick = async () => {
     if (video.videoWidth && video.videoHeight) stage2.style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
     $("intro").hidden = true;
     stageKey = "stage.engine";
+    showLoader(stageKey);
     await boot();
     stageKey = "stage.trackers";
-    await loadTrackers();
-    if (!hasHandTracker()) $("L_hands").disabled = true;
+    showLoader(stageKey);
+    let handReady = false;
+    await loadTrackers((ok) => {
+      handReady = ok;
+      $("L_hands").disabled = !ok;
+    });
+    if (!handReady) $("L_hands").disabled = true;
     resize();
     liveLoop();
+    requestAnimationFrame(() => requestAnimationFrame(hideLoader));
   } catch (err) {
+    hideLoader();
     $("start").disabled = false;
     $("intro").hidden = false;
     const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
@@ -1654,7 +1699,13 @@ $("start").onclick = async () => {
     setStatus(denied ? t("err.cameraBlocked") : tf("err.load", { stage: t(stageKey), msg }), "bad");
   }
 };
-if (DEMO) boot().then(demoLoop).catch((e) => setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"));
+if (DEMO) {
+  showLoader("stage.engine");
+  boot().then(demoLoop).then(() => requestAnimationFrame(() => requestAnimationFrame(hideLoader))).catch((e) => {
+    hideLoader();
+    setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad");
+  });
+}
 
 </script>
 </body>

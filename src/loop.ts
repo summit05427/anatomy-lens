@@ -22,7 +22,8 @@ export function initPointer(): void {
   stage.addEventListener("pointerleave", () => { pointer = null; });
 }
 
-export async function loadTrackers(): Promise<void> {
+// 手部追踪可后到：先让头部画面跑起来，手部模型在后台加载，避免首帧被网络拖住
+export async function loadTrackers(onHandReady?: (ok: boolean) => void): Promise<void> {
   const vision: any = await import(/* @vite-ignore */ MP + "/vision_bundle.mjs");
   const files = await vision.FilesetResolver.forVisionTasks(MP + "/wasm");
   const mkFace = (d: string) => vision.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: FACE_MODEL, delegate: d },
@@ -30,8 +31,11 @@ export async function loadTrackers(): Promise<void> {
   const mkHand = (d: string) => vision.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: d },
     runningMode: "VIDEO", numHands: 2 });
   try { faceTracker = await mkFace("GPU"); } catch (e) { faceTracker = await mkFace("CPU"); }
-  try { try { handTracker = await mkHand("GPU"); } catch (e) { handTracker = await mkHand("CPU"); } }
-  catch (e) { handTracker = null; }                        // the head view still works without hand tracking
+  void (async () => {
+    try { try { handTracker = await mkHand("GPU"); } catch (e) { handTracker = await mkHand("CPU"); } }
+    catch (e) { handTracker = null; }                      // 头部视图不依赖手部追踪
+    onHandReady?.(!!handTracker);
+  })();
 }
 
 export function liveLoop(): void {
