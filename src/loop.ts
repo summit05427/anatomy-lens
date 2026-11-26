@@ -7,6 +7,7 @@ import { updateHead, applyLayers } from "./head";
 import { updateHand, drawHandVeil } from "./hands";
 import { drawLabels } from "./labels";
 import type { Lens } from "./labels";
+import { t, tf, tLabel } from "./i18n";
 
 let faceTracker: any = null, handTracker: any = null;
 let pointer: { x: number; y: number } | null = null;
@@ -34,8 +35,7 @@ export async function loadTrackers(): Promise<void> {
 }
 
 export function liveLoop(): void {
-  let lastTime = -1, lostAt = 0, said = "";
-  const say = (t: string, c: string) => { if (said !== t) { said = t; setStatus(t, c); } };
+  let lastTime = -1, lostAt = 0, errored = false;
   function tick(): void {
     requestAnimationFrame(tick);
     if (video.readyState < 2 || video.currentTime === lastTime) return;
@@ -59,10 +59,11 @@ export function liveLoop(): void {
         // The tracker names hands as if the picture were mirrored; ours is not, so the names are swapped.
         sides = handLms.map((h, i) => !!(hd[i] && hd[i][0] && hd[i][0].categoryName === "Left"));
       }
-    } catch (e: any) { say("The tracker hit an error: " + e.message, "bad"); return; }
-    say(head.found ? "Tracking your head." + (handLms.length ? " Hand bones on." : "")
-                   : handLms.length ? "Hand found. Face the camera to see inside your head."
-                   : "No face found. Face the camera, with light on your face.", head.found || handLms.length ? "ok" : "bad");
+    } catch (e: any) {
+      if (!errored) { errored = true; setStatus(tf("err.tracker", { msg: e.message }), "bad"); }
+      return;
+    }
+    if (errored) { errored = false; setStatus(""); }   // 恢复后清掉上一次的错误提示
     renderFrame(now, faceLms, handLms, sides);
   }
   tick();
@@ -108,7 +109,7 @@ export function renderFrame(now: number, faceLms: any[] | null, handLms: any[][]
   // heads-up layer: lens ring, and the tracking points when switched on
   const g = $<HTMLCanvasElement>("hud").getContext("2d") as CanvasRenderingContext2D;
   g.clearRect(0, 0, W, H);
-  if (lens) { g.strokeStyle = "rgba(127,209,255,.8)"; g.lineWidth = 2; g.beginPath(); g.arc(lens.x, lens.y, lens.r, 0, 6.3); g.stroke(); }
+  if (lens) { g.strokeStyle = "rgba(163,230,53,.9)"; g.lineWidth = 2; g.beginPath(); g.arc(lens.x, lens.y, lens.r, 0, 6.3); g.stroke(); }
   if (S.labels) drawLabels(g, lens);
   if (S.showdata) {
     if (faceLms) { g.fillStyle = "rgba(127,255,170,.85)"; for (const p of faceLms) g.fillRect((1 - p.x) * W - 1, p.y * H - 1, 2, 2); }
@@ -121,18 +122,21 @@ export function renderFrame(now: number, faceLms: any[] | null, handLms: any[][]
     }
     if (now - dataAt > 120) {
       dataAt = now;
-      const pad = (k: string) => (k + "                  ").slice(0, 18), rows: string[][] = [];
+      // CJK 字符占两个西文字宽，按显示宽度补齐才能保持两列对齐
+      const wide = (s: string) => Array.from(s).reduce((n, ch) => n + (/[\u3040-\u9fff]/.test(ch) ? 2 : 1), 0);
+      const pad = (k: string) => k + " ".repeat(Math.max(1, 12 - wide(k)));
+      const rows: string[][] = [];
       if (head.found) {
         const eu = new view.THREE.Euler().setFromQuaternion(head.quat, "YXZ"), deg = (r: number) => (r * 57.2958).toFixed(0) + "°";
-        rows.push(["face", "tracked, " + (faceLms ? faceLms.length : 0) + " points"],
-                  ["distance", (-head.pos.z).toFixed(0) + " cm (estimate)"],
-                  ["turn / nod / tilt", deg(eu.y) + " / " + deg(eu.x) + " / " + deg(eu.z)],
-                  ["jaw open", head.jaw.toFixed(2)],
-                  ["screen fit", "scale " + head.fitS.toFixed(3) + ", shift " + head.fitX.toFixed(3) + ", " + head.fitY.toFixed(3)]);
-      } else rows.push(["face", "not found"]);
-      rows.push(["hands", handLms.length ? handLms.map((h, i) => sides[i] ? "right" : "left").join(" + ") : "none"]);
-      if (handLms[0]) rows.push(["index fingertip", (1 - handLms[0][8].x).toFixed(2) + ", " + handLms[0][8].y.toFixed(2)]);
-      rows.push(["layers", LAYERS.filter(k => S[k]).join(", ") || "none"], ["speed", fps + " frames/s"]);
+        rows.push([t("hud.face"), tf("hud.tracked", { n: faceLms ? faceLms.length : 0 })],
+                  [t("hud.distance"), tf("hud.estimate", { cm: (-head.pos.z).toFixed(0) })],
+                  [t("hud.angles"), deg(eu.y) + " / " + deg(eu.x) + " / " + deg(eu.z)],
+                  [t("hud.jaw"), head.jaw.toFixed(2)]);
+      } else rows.push([t("hud.face"), t("hud.notFound")]);
+      rows.push([t("hud.hands"), handLms.length ? handLms.map((h, i) => tLabel(sides[i] ? "right" : "left")).join(" + ") : t("hud.none")]);
+      if (handLms[0]) rows.push([t("hud.indexTip"), (1 - handLms[0][8].x).toFixed(2) + ", " + handLms[0][8].y.toFixed(2)]);
+      rows.push([t("hud.layers"), LAYERS.filter(k => S[k]).map(k => t("diag." + k)).join(", ") || t("hud.none")],
+                [t("hud.speed"), tf("hud.fps", { n: fps })]);
       $("data").textContent = rows.map(r => pad(r[0]) + r[1]).join("\n");
     }
   }

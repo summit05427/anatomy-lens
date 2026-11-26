@@ -4,150 +4,362 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AnatomyLens</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.0/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.0.0/400.css">
 <style>
-  :root { --bg:#090c13; --panel:#141926; --line:#262d42; --fg:#eef1f8; --dim:#8b95b2;
-          --accent:#7fd1ff; --ok:#57d98a; --bad:#ff5d73; }
+  :root {
+    /* 深空灰：带极轻蓝调，越靠上的层越亮 */
+    --ink:#0b0e14; --panel:#10131a; --card:#15171e; --raised:#1a1a1d; --well:#0c0e13;
+    --line:rgba(255,255,255,.06); --line-2:rgba(255,255,255,.12); --divider:rgba(255,255,255,.04);
+    --fg:#f2f2f2; --fg-2:#a3a3a3; --label:#8e8e93; --dim:#6b6b6b;
+    /* 点睛色：酸性荧光绿 */
+    --accent:#a3e635; --accent-wash:rgba(163,230,53,.10); --accent-line:rgba(163,230,53,.45);
+    --rail:268px;
+    --font:"IBM Plex Sans","HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
   * { box-sizing:border-box; }
-  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg);
-              font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  .wrap { display:flex; gap:20px; padding:20px; justify-content:center; align-items:flex-start; }
-  .stagecol { flex:1 1 auto; min-width:0; display:flex; justify-content:center; }
-  .stage { position:relative; width:min(100%, calc((100vh - 40px) * var(--ar, 1.3333))); aspect-ratio:var(--ar, 1.3333);
-           background:radial-gradient(ellipse at 50% 40%, #131a2b, #05070c 75%); border:1px solid var(--line);
-           border-radius:16px; overflow:hidden; }
+  html, body { height:100%; }
+  body {
+    margin:0; overflow:hidden; color:var(--fg); font:14px/1.55 var(--font);
+    background:var(--ink);
+    background-image:radial-gradient(130% 95% at 74% -12%, #141821 0%, #0d1017 46%, #090b10 100%);
+    -webkit-font-smoothing:antialiased;
+  }
+  .app { display:flex; height:100vh; height:100dvh; width:100%; }
+
+  /* ---------- 左侧控制面板 ---------- */
+  .rail { position:relative; flex:0 0 var(--rail); width:var(--rail); height:100%;
+          display:flex; flex-direction:column; background:var(--panel);
+          border-right:1px solid var(--line); box-shadow:14px 0 40px rgba(0,0,0,.45); z-index:2; }
+  .app.collapsed { --rail:54px; }
+  .app.collapsed .rail { flex-basis:54px; width:54px; }
+
+  .rail-head { display:flex; align-items:center; justify-content:space-between; gap:8px;
+               padding:16px 15px 14px; border-bottom:1px solid var(--line); }
+  .brand { min-width:0; overflow:hidden; }
+  .brand strong { display:block; font-size:13.5px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; }
+  .brand span { display:block; margin-top:5px; font-size:11px; color:var(--label); letter-spacing:.05em; white-space:nowrap; }
+  .head-actions { display:flex; gap:6px; flex:0 0 auto; }
+  .icon-btn { display:grid; place-items:center; min-width:28px; height:28px; padding:0 7px;
+              font:inherit; font-size:11.5px; font-weight:500; color:var(--fg-2);
+              background:transparent; border:1px solid var(--line); border-radius:7px; cursor:pointer;
+              transition:color .16s ease, border-color .16s ease, background .16s ease; }
+  .icon-btn:hover { color:var(--fg); border-color:var(--line-2); background:rgba(255,255,255,.05); }
+
+  /* 折叠把手：贴在侧栏右缘垂直居中，悬浮于画布之上 */
+  .rail-handle { position:absolute; top:50%; right:-13px; transform:translateY(-50%);
+                 width:26px; height:54px; display:grid; place-items:center;
+                 background:var(--card); color:var(--fg-2); cursor:pointer; z-index:5;
+                 border:1px solid rgba(255,255,255,.10); border-left-color:rgba(255,255,255,.05);
+                 border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05);
+                 transition:color .16s ease, border-color .16s ease, background .16s ease; }
+  .rail-handle:hover { color:var(--fg); border-color:var(--accent-line); background:#1a1d24; }
+  .rail-handle svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.8;
+                     stroke-linecap:round; stroke-linejoin:round; transition:transform .22s ease; }
+  .app.collapsed .rail-handle svg { transform:rotate(180deg); }
+
+  .app.collapsed .brand { display:none; }
+  .app.collapsed .rail-head { justify-content:center; padding:14px 0; }
+  .app.collapsed .rail-body { display:none; }
+
+  .rail-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
+               padding:15px 14px 24px; display:flex; flex-direction:column; gap:14px;
+               scrollbar-width:thin; scrollbar-color:#33383f transparent; }
+  .rail-body::-webkit-scrollbar { width:8px; }
+  .rail-body::-webkit-scrollbar-thumb { background:#2f343c; border-radius:8px; border:2px solid var(--panel); }
+  .rail-body::-webkit-scrollbar-track { background:transparent; }
+
+  /* 卡片：顶部/左侧更亮的一线模拟金属厚度，底色比面板亮一级 */
+  .group { background:var(--card); border:1px solid var(--line);
+           border-top-color:rgba(255,255,255,.09); border-left-color:rgba(255,255,255,.07);
+           border-radius:12px; padding:16px 15px;
+           box-shadow:0 6px 16px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.045); }
+  .group h3 { margin:0 0 12px; font-size:14px; font-weight:600; color:var(--label);
+              letter-spacing:.5px; text-transform:uppercase; }
+
+  .chips { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .chips button { font:inherit; font-size:13px; color:var(--fg-2); background:var(--raised);
+                  border:0; border-radius:6px; padding:8px 10px; cursor:pointer;
+                  transition:color .16s ease, background .16s ease; }
+  .chips button:hover { color:var(--fg); background:#23262d; }
+  .chips button:active { background:#282c34; }
+  .chips button.on { color:#fff; background:#20242b; box-shadow:inset 0 0 0 1px rgba(255,255,255,.07); }
+
+  .layers { display:flex; flex-direction:column; gap:6px; margin-top:13px; }
+  .ck { display:flex; align-items:center; gap:11px; padding:6px 3px; border-radius:6px;
+        font-size:14px; line-height:1.55; color:var(--fg-2); cursor:pointer; transition:color .16s ease, background .16s ease; }
+  .ck:hover { color:var(--fg); background:rgba(255,255,255,.04); }
+  .ck.plain { padding-left:25px; }
+  /* 勾选框：暗底 + 绿描边 + 绿勾，不铺实色底 */
+  .ck input[type=checkbox] { appearance:none; width:15px; height:15px; margin:0; flex:none; position:relative;
+                             background:var(--well); border:1px solid #3a3a40; border-radius:4px; cursor:pointer;
+                             transition:border-color .16s ease, background .16s ease, box-shadow .16s ease; }
+  .ck input[type=checkbox]:hover { border-color:#55555c; }
+  .ck input[type=checkbox]:checked { border-color:var(--accent); background:var(--accent-wash); }
+  .ck input[type=checkbox]:checked::after { content:""; position:absolute; left:4.5px; top:1px;
+                             width:4px; height:8px; border:solid var(--accent); border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
+  .ck input[type=checkbox]:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(163,230,53,.20); }
+  .ico { width:17px; height:17px; flex:none; display:grid; place-items:center; color:#7d838c; transition:color .16s ease; }
+  .ico svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .ck input:checked ~ .ico { color:var(--fg); }
+  .ck input:checked ~ .txt { color:var(--fg); }
+
+  /* 分段：深灰底 + 白字 + 2px 绿色短线 */
+  .seg { display:flex; gap:2px; padding:3px; background:var(--well); border:1px solid var(--line); border-radius:8px; }
+  .seg button { position:relative; flex:1; font:inherit; font-size:13px; color:var(--fg-2); background:transparent;
+                border:0; border-radius:6px; padding:7px 0 10px; cursor:pointer; transition:color .16s ease, background .16s ease; }
+  .seg button:hover { color:var(--fg); }
+  .seg button.on { color:#fff; background:rgba(255,255,255,.05); font-weight:600; }
+  .seg button.on::after { content:""; position:absolute; left:50%; bottom:4px; transform:translateX(-50%);
+                          width:16px; height:2px; border-radius:2px; background:var(--accent); }
+
+  .slider { margin-top:15px; }
+  .slider:first-of-type { margin-top:0; }
+  .slider .top { display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+                 font-size:14px; line-height:1.55; color:var(--fg-2); }
+  .slider b { font:400 11px var(--mono); color:var(--label); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; height:18px; margin:3px 0 0; background:transparent; appearance:none; cursor:pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height:3px; background:#3a3f47; border-radius:3px; }
+  input[type=range]::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4.5px;
+                 border-radius:50%; background:#f2f2f2; transition:box-shadow .16s ease, background .16s ease; }
+  input[type=range]:hover::-webkit-slider-thumb { background:#fff; }
+  input[type=range]:active::-webkit-slider-thumb { background:#fff; box-shadow:0 0 8px rgba(163,230,53,.55); }
+  input[type=range]::-moz-range-track { height:3px; background:#3a3f47; border-radius:3px; }
+  input[type=range]::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:#f2f2f2; }
+  input[type=range]:active::-moz-range-thumb { background:#fff; box-shadow:0 0 8px rgba(163,230,53,.55); }
+
+  select { font:inherit; font-size:13px; color:var(--fg); background:var(--well);
+           border:1px solid var(--line); border-radius:6px; padding:7px 9px; max-width:62%; }
+  select:focus-visible, .icon-btn:focus-visible, .chips button:focus-visible, .seg button:focus-visible,
+  .rail-handle:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
+
+  .linkbtn { margin-top:12px; font:inherit; font-size:13px; color:var(--fg-2);
+             background:none; border:0; padding:0; cursor:pointer; }
+  .linkbtn:hover { color:var(--accent); }
+  .foot { margin:0 2px; font-size:11px; line-height:1.65; color:var(--dim); }
+
+  pre#data { margin:9px 0 0; padding:9px 10px; background:var(--well); border:1px solid var(--line);
+             border-radius:6px; font:10px/1.6 var(--mono); color:var(--fg-2); white-space:pre-wrap; }
+  [hidden] { display:none !important; }
+
+  /* ---------- 右侧舞台：无边框画布 ---------- */
+  .stagewrap { flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:center;
+               padding:20px; overflow:hidden;
+               background-image:radial-gradient(62% 62% at 50% 46%, rgba(255,255,255,.035) 0%, rgba(255,255,255,0) 68%); }
+  .stage { position:relative; height:min(100%, calc((100vw - var(--rail) - 40px) / var(--ar, 1.7778)));
+           aspect-ratio:var(--ar, 1.7778);
+           background:transparent; border:0; border-radius:0; overflow:hidden; }
   .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
   #video { object-fit:cover; transform:scaleX(-1); }
   #shade, #gl { transform:scaleX(-1); pointer-events:none; }
   #hud { pointer-events:none; }
-  #intro { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-           gap:14px; text-align:center; padding:24px; }
-  #intro h2 { margin:0; font-size:30px; letter-spacing:.04em; font-weight:800; }
-  #intro p { margin:0; color:var(--dim); max-width:46ch; }
-  button.big { font:inherit; font-weight:700; font-size:17px; color:#06121c; background:var(--accent);
-               border:0; border-radius:12px; padding:13px 22px; cursor:pointer; }
-  button.big:disabled { opacity:.6; cursor:default; }
-  aside { flex:0 0 330px; display:flex; flex-direction:column; gap:12px; }
-  h1 { margin:0; font-size:24px; letter-spacing:.03em; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:13px 15px; }
-  .panel h3 { margin:0 0 9px; font-size:12px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.09em; }
-  #status { font-weight:600; font-size:14px; }
-  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
-  .chips { display:flex; flex-wrap:wrap; gap:7px; }
-  .chips button, .seg button { font:inherit; font-size:13px; color:var(--fg); background:#0b0f18; border:1px solid var(--line);
-                  border-radius:9px; padding:7px 11px; cursor:pointer; }
-  .chips button:hover, .seg button:hover { border-color:var(--accent); }
-  .seg { display:flex; gap:7px; }
-  .seg button { flex:1; }
-  .seg button.on { background:var(--accent); color:#06121c; border-color:var(--accent); font-weight:700; }
-  .checks { display:grid; grid-template-columns:1fr 1fr; gap:7px 12px; margin-top:11px; }
-  label.ck { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
-  label.ck i { width:10px; height:10px; border-radius:50%; flex:none; }
-  input[type=checkbox] { width:17px; height:17px; margin:0; accent-color:var(--accent); }
-  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px; margin-top:11px; }
-  .row:first-of-type { margin-top:0; }
-  .row input[type=range] { flex:1; max-width:52%; accent-color:var(--accent); }
-  .row label b { font-weight:500; color:var(--dim); font-size:12px; margin-left:4px; font-variant-numeric:tabular-nums; }
-  select { font:inherit; font-size:14px; color:var(--fg); background:#0b0f18; border:1px solid var(--line);
-           border-radius:8px; padding:6px 8px; max-width:60%; }
-  #data { margin:11px 0 0; padding:9px 11px; background:#0b0f18; border:1px solid var(--line); border-radius:8px;
-          font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; font-variant-numeric:tabular-nums; }
-  details summary { cursor:pointer; font-size:13px; color:var(--dim); }
-  details[open] summary { margin-bottom:10px; }
-  .small { font-size:12px; color:var(--dim); margin:0; }
-  .linkbtn { font:inherit; font-size:12px; color:var(--accent); background:none; border:0; padding:0; cursor:pointer; margin-top:10px; }
-  [hidden] { display:none !important; }
-  @media (max-width:900px) { .wrap { flex-direction:column; align-items:stretch; } aside { flex:none; } .stage { width:100%; } }
+
+  #intro { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+           justify-content:center; gap:16px; text-align:center; padding:32px; }
+  #intro h2 { margin:0; font-size:26px; font-weight:600; letter-spacing:.3em; text-transform:uppercase; color:var(--fg); }
+  #intro p { margin:0; max-width:46ch; color:var(--fg-2); font-size:12.5px; line-height:1.75; }
+
+  /* 启动按钮：暗色半透明，仅用红点与悬停描边点睛 */
+  button.big { display:inline-flex; align-items:center; gap:9px; margin-top:6px;
+               font:inherit; font-size:13px; font-weight:600; color:var(--fg);
+               background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.14);
+               border-radius:10px; padding:11px 20px; cursor:pointer; backdrop-filter:blur(6px);
+               transition:background .18s ease, border-color .18s ease, transform .12s ease; }
+  button.big::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent);
+                       box-shadow:0 0 8px rgba(163,230,53,.65); flex:none; }
+  button.big:hover { background:rgba(163,230,53,.10); border-color:var(--accent-line); }
+  button.big:active { transform:translateY(1px); }
+  button.big:disabled { opacity:.45; cursor:default; }
+
+  #status { position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
+            max-width:min(88%, 520px); padding:8px 12px; border-radius:8px;
+            background:rgba(26,12,13,.95); border:1px solid rgba(229,72,77,.35);
+            color:#f0cbce; font-size:11.5px; text-align:center; }
+
+  @media (max-width: 820px) {
+    .app { flex-direction:column; }
+    .rail { flex:0 0 46vh; width:100%; border-right:0; border-bottom:1px solid var(--line); box-shadow:none; }
+    .app.collapsed { --rail:48px; }
+    .app.collapsed .rail { flex-basis:48px; width:100%; }
+    .app.collapsed .rail-head { flex-direction:row; padding:10px 12px; }
+    .rail-handle { top:auto; bottom:-13px; right:50%; transform:translateX(50%); width:54px; height:26px; }
+    .rail-handle svg { transform:rotate(90deg); }
+    .app.collapsed .rail-handle svg { transform:rotate(-90deg); }
+    .stagewrap { padding:12px; }
+    .stage { height:auto; width:100%; max-height:100%; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="stagecol">
+<div class="app" id="app">
+
+  <aside class="rail" id="rail">
+    <div class="rail-head">
+      <div class="brand">
+        <strong>AnatomyLens</strong>
+        <span data-i18n="brand.sub"></span>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="lang" data-i18n-label="ui.language" type="button"></button>
+      </div>
+    </div>
+
+    <div class="rail-body">
+      <section class="group">
+        <h3 data-i18n="panel.layers"></h3>
+        <div class="chips">
+          <button type="button" data-preset="skull" data-i18n="preset.skull"></button>
+          <button type="button" data-preset="brain" data-i18n="preset.brain"></button>
+          <button type="button" data-preset="muscles" data-i18n="preset.muscles"></button>
+          <button type="button" data-preset="all" data-i18n="preset.all"></button>
+        </div>
+        <div class="layers">
+          <label class="ck">
+            <input type="checkbox" id="L_skull">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12.5 17-.5-1-.5 1h1z"/><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></svg></span>
+            <span class="txt" data-i18n="layer.skull"></span>
+          </label>
+          <label class="ck">
+            <input type="checkbox" id="L_brain">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"/><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"/><path d="M17.996 5.125a4 4 0 012.526 5.77"/><path d="M18 18a4 4 0 002-7.465"/><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"/><path d="M6 18a4 4 0 01-2-7.465"/><path d="M6.004 5.125a4 4 0 00-2.526 5.77"/></svg></span>
+            <span class="txt" data-i18n="layer.brain"></span>
+          </label>
+          <label class="ck">
+            <input type="checkbox" id="L_muscles">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg></span>
+            <span class="txt" data-i18n="layer.muscles"></span>
+          </label>
+          <label class="ck">
+            <input type="checkbox" id="L_eyes">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></span>
+            <span class="txt" data-i18n="layer.eyes"></span>
+          </label>
+          <label class="ck">
+            <input type="checkbox" id="L_outline">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg></span>
+            <span class="txt" data-i18n="layer.outline"></span>
+          </label>
+          <label class="ck">
+            <input type="checkbox" id="L_hands">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
+            <span class="txt" data-i18n="layer.hands"></span>
+          </label>
+          <label class="ck plain" style="margin-top:4px;border-top:1px solid var(--divider);padding-top:9px">
+            <input type="checkbox" id="labels">
+            <span class="txt" data-i18n="layer.labels"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="group">
+        <h3 data-i18n="panel.look"></h3>
+        <div class="seg" id="style">
+          <button type="button" data-style="xray" data-i18n="style.xray"></button>
+          <button type="button" data-style="solid" data-i18n="style.solid"></button>
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="look.brightness"></span><b id="brightv"></b></div>
+          <input id="bright" type="range" min="0.3" max="2.2" step="0.01">
+        </div>
+      </section>
+
+      <section class="group">
+        <h3 data-i18n="panel.mixed"></h3>
+        <div class="slider">
+          <div class="top"><span data-i18n="mixed.real"></span><b id="realv"></b></div>
+          <input id="real" type="range" min="0" max="1" step="0.01">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="mixed.feather"></span><b id="featherv"></b></div>
+          <input id="feather" type="range" min="0" max="1" step="0.01">
+        </div>
+        <div class="slider">
+          <div class="top"><label for="reveal" data-i18n="mixed.reveal"></label></div>
+          <select id="reveal" style="max-width:100%;width:100%;margin-top:3px">
+            <option value="whole" data-i18n="reveal.whole"></option>
+            <option value="left" data-i18n="reveal.left"></option>
+            <option value="right" data-i18n="reveal.right"></option>
+            <option value="top" data-i18n="reveal.top"></option>
+            <option value="bottom" data-i18n="reveal.bottom"></option>
+            <option value="lens" data-i18n="reveal.lens"></option>
+          </select>
+        </div>
+        <div class="slider" id="cutrow">
+          <div class="top"><span id="cutlabel"></span><b id="cutv"></b></div>
+          <input id="cut" type="range" min="0" max="1" step="0.005">
+        </div>
+      </section>
+
+      <section class="group">
+        <h3 data-i18n="panel.fit"></h3>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.size"></span><b id="fsv"></b></div>
+          <input id="fs" type="range" min="0.7" max="1.4" step="0.005">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.width"></span><b id="fwv"></b></div>
+          <input id="fw" type="range" min="0.8" max="1.25" step="0.005">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.height"></span><b id="fhv"></b></div>
+          <input id="fh" type="range" min="0.8" max="1.25" step="0.005">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.depth"></span><b id="fdv"></b></div>
+          <input id="fd" type="range" min="0.8" max="1.25" step="0.005">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.leftRight"></span><b id="fxv"></b></div>
+          <input id="fx" type="range" min="-3" max="3" step="0.1">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.upDown"></span><b id="fyv"></b></div>
+          <input id="fy" type="range" min="-4" max="4" step="0.1">
+        </div>
+        <div class="slider">
+          <div class="top"><span data-i18n="fit.fwdBack"></span><b id="fzv"></b></div>
+          <input id="fz" type="range" min="-4" max="4" step="0.1">
+        </div>
+        <button class="linkbtn" id="fitreset" type="button" data-i18n="fit.reset"></button>
+        <p class="foot" style="margin-top:8px" data-i18n="fit.tip"></p>
+      </section>
+
+      <section class="group">
+        <h3 data-i18n="panel.data"></h3>
+        <label class="ck plain" style="padding-left:2px">
+          <input type="checkbox" id="showdata">
+          <span class="txt" data-i18n="data.show"></span>
+        </label>
+        <pre id="data" hidden></pre>
+      </section>
+
+      <p class="foot" data-i18n="note.device"></p>
+      <p class="foot" data-i18n="note.credits"></p>
+    </div>
+
+    <button class="rail-handle" id="collapse" data-i18n-label="ui.collapse" type="button" aria-expanded="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+  </aside>
+
+  <main class="stagewrap">
     <div class="stage" id="stage">
       <video id="video" playsinline muted autoplay></video>
       <canvas id="shade"></canvas>
       <canvas id="gl"></canvas>
       <canvas id="hud"></canvas>
       <div id="intro">
-        <h2>ANATOMYLENS</h2>
-        <p>See the skull, brain and muscles inside your own head, tracked live through your camera. Hold a hand up to see its bones.</p>
-        <button class="big" id="start">Start camera</button>
+        <h2>AnatomyLens</h2>
+        <p data-i18n="intro.desc"></p>
+        <button class="big" id="start" type="button" data-i18n="intro.start"></button>
       </div>
+      <div id="status" role="status" hidden></div>
     </div>
-  </div>
-
-  <aside>
-    <h1>AnatomyLens</h1>
-    <div class="panel"><div id="status">Click Start camera, then allow the camera.</div></div>
-
-    <div class="panel">
-      <h3>Layers</h3>
-      <div class="chips">
-        <button data-preset="skull">Skull</button>
-        <button data-preset="brain">Brain</button>
-        <button data-preset="muscles">Muscles</button>
-        <button data-preset="all">Everything</button>
-      </div>
-      <div class="checks">
-        <label class="ck"><input type="checkbox" id="L_skull"><i style="background:#bfe3ff"></i>Skull</label>
-        <label class="ck"><input type="checkbox" id="L_brain"><i style="background:#ff9fc0"></i>Brain</label>
-        <label class="ck"><input type="checkbox" id="L_muscles"><i style="background:#ff6b5e"></i>Muscles</label>
-        <label class="ck"><input type="checkbox" id="L_eyes"><i style="background:#fff3a8"></i>Eyes</label>
-        <label class="ck"><input type="checkbox" id="L_outline"><i style="background:#6fb6ff"></i>Head outline</label>
-        <label class="ck"><input type="checkbox" id="L_hands"><i style="background:#d9f0ff"></i>Hand bones</label>
-      </div>
-      <div class="row" style="margin-top:13px;border-top:1px solid var(--line);padding-top:11px">
-        <label class="ck" style="font-weight:600"><input type="checkbox" id="labels">Show labels</label>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h3>Look</h3>
-      <div class="seg" id="style">
-        <button data-style="xray">X-ray</button>
-        <button data-style="solid">Solid</button>
-      </div>
-      <div class="row"><label for="bright">Brightness</label><input id="bright" type="range" min="0.3" max="2.2" step="0.01"></div>
-    </div>
-
-    <div class="panel">
-      <h3>Mixed reality</h3>
-      <div class="row"><label for="real">Real me showing through</label><input id="real" type="range" min="0" max="1" step="0.01"></div>
-      <div class="row"><label for="feather">Edge feather <b id="featherv"></b></label><input id="feather" type="range" min="0" max="1" step="0.01"></div>
-      <div class="row">
-        <label for="reveal">Reveal</label>
-        <select id="reveal">
-          <option value="whole">Whole head</option>
-          <option value="left">Left half only</option>
-          <option value="right">Right half only</option>
-          <option value="top">Top of the head only</option>
-          <option value="bottom">Lower face only</option>
-          <option value="lens">X-ray lens (follows your fingertip)</option>
-        </select>
-      </div>
-      <div class="row" id="cutrow"><label for="cut" id="cutlabel">Cut position</label><input id="cut" type="range" min="0" max="1" step="0.005"></div>
-    </div>
-
-    <div class="panel">
-      <label class="ck"><input type="checkbox" id="showdata">Show tracking data</label>
-      <pre id="data" hidden></pre>
-    </div>
-
-    <div class="panel">
-      <h3>Fit to my head</h3>
-      <div class="row"><label for="fs">Overall size <b id="fsv"></b></label><input id="fs" type="range" min="0.7" max="1.4" step="0.005"></div>
-      <div class="row"><label for="fw">Width <b id="fwv"></b></label><input id="fw" type="range" min="0.8" max="1.25" step="0.005"></div>
-      <div class="row"><label for="fh">Height <b id="fhv"></b></label><input id="fh" type="range" min="0.8" max="1.25" step="0.005"></div>
-      <div class="row"><label for="fd">Depth <b id="fdv"></b></label><input id="fd" type="range" min="0.8" max="1.25" step="0.005"></div>
-      <div class="row"><label for="fx">Left / right <b id="fxv"></b></label><input id="fx" type="range" min="-3" max="3" step="0.1"></div>
-      <div class="row"><label for="fy">Up / down <b id="fyv"></b></label><input id="fy" type="range" min="-4" max="4" step="0.1"></div>
-      <div class="row"><label for="fz">Forward / back <b id="fzv"></b></label><input id="fz" type="range" min="-4" max="4" step="0.1"></div>
-      <button class="linkbtn" id="fitreset" type="button">Reset fit</button>
-      <p class="small" style="margin-top:8px">Tip: pick the Solid look and set "Real me showing through" to about half, then line the skull up with your face.</p>
-    </div>
-
-    <p class="small">The anatomy is a real 3D dataset of one adult, scaled and pinned to your head. It shows where structures typically sit, not a scan of you, and it is not a medical tool. Video is processed on this computer and never uploaded.</p>
-    <p class="small">Anatomy models: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution-Share Alike 2.1 Japan. Models were simplified and re-aligned.</p>
-  </aside>
+  </main>
 </div>
 
 <!-- APP -->

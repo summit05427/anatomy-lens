@@ -11,10 +11,30 @@ import { initLabelMath } from "./labels";
 import { applyStyle } from "./materials";
 import { initPointer, loadTrackers, liveLoop, hasHandTracker } from "./loop";
 import { demoLoop } from "./demo";
+import { applyI18n, bindLangToggle, t, tf } from "./i18n";
 
 const DEMO = location.hash === "#demo";
 const stage = $("stage");
+const app = $("app");
+const RAIL_KEY = "anatomylens_rail_collapsed";
 
+// 折叠：只切换 class，舞台尺寸由 ResizeObserver 自动重算；状态写入 localStorage 记住用户选择
+const collapseBtn = $("collapse");
+try { if (localStorage.getItem(RAIL_KEY) === "1") app.classList.add("collapsed"); } catch (e) {}
+function syncRailLabel(): void {
+  const collapsed = app.classList.contains("collapsed");
+  collapseBtn.dataset.i18nLabel = collapsed ? "ui.expand" : "ui.collapse";
+  collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+  applyI18n();
+}
+collapseBtn.onclick = () => {
+  const collapsed = app.classList.toggle("collapsed");
+  try { localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0"); } catch (e) {}
+  syncRailLabel();
+};
+
+bindLangToggle($("lang"), () => syncUI());   // 语言切换后重刷动态文案（如剖切滑杆标题）
+syncRailLabel();
 bindUI({ applyStyle });
 syncUI();
 initPointer();
@@ -37,22 +57,18 @@ async function boot(): Promise<void> {
 
 $("start").onclick = async () => {
   $<HTMLButtonElement>("start").disabled = true;
-  let stageName = "camera";
+  let stageKey = "stage.camera";
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
-      throw new Error("this browser will not give this page a camera. Try Chrome or Edge.");
-    setStatus("Asking for the camera…");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(t("err.noCamera"));
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } }, audio: false });
     video.srcObject = stream;
     await video.play();
     if (video.videoWidth && video.videoHeight) stage.style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
     $("intro").hidden = true;
-    stageName = "3D engine";
-    setStatus("Loading the 3D anatomy…");
+    stageKey = "stage.engine";
     await boot();
-    stageName = "trackers";
-    setStatus("Loading the face and hand trackers (first time takes a few seconds)…");
+    stageKey = "stage.trackers";
     await loadTrackers();
     if (!hasHandTracker()) $<HTMLInputElement>("L_hands").disabled = true;
     resize();
@@ -61,9 +77,8 @@ $("start").onclick = async () => {
     $<HTMLButtonElement>("start").disabled = false; $("intro").hidden = false;
     const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
     const msg = err && err.message ? err.message : String(err);
-    setStatus(denied ? "Camera blocked. Allow camera access for this page and click Start again."
-            : "Could not load the " + stageName + ": " + msg, "bad");
+    setStatus(denied ? t("err.cameraBlocked") : tf("err.load", { stage: t(stageKey), msg }), "bad");
   }
 };
 
-if (DEMO) boot().then(demoLoop).catch((e: any) => setStatus("Demo failed: " + e.message, "bad"));
+if (DEMO) boot().then(demoLoop).catch((e: any) => setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"));

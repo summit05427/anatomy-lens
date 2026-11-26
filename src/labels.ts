@@ -4,6 +4,7 @@ import { view, head, hands, clip } from "./runtime";
 import { META } from "./assets";
 import { S } from "./state";
 import { HEAD_C, LABEL_COLOR } from "./config";
+import { tLabel } from "./i18n";
 
 export interface Lens { x: number; y: number; r: number; }
 
@@ -38,7 +39,7 @@ function collectHeadLabels(lens: Lens | null): any[] {
       if (solid && facing < 0.12) continue;                                                // on the far side
       const s = toScreen(lp);
       if (lens && Math.hypot(s.x - lens.x, s.y - lens.y) > lens.r) continue;
-      if (!best || facing > best.facing) best = { text: L.t, color: LABEL_COLOR[L.layer], ax: s.x, ay: s.y, facing };
+      if (!best || facing > best.facing) best = { text: tLabel(L.t), color: LABEL_COLOR[L.layer], ax: s.x, ay: s.y, facing };
     }
     if (best) out.push(best);
   }
@@ -77,7 +78,11 @@ function layoutLabels(g: CanvasRenderingContext2D, items: any[], cx: number, hal
     let prev = -1e9;
     for (const it of list) { it.ty = Math.max(it.st.wy, prev + gap); prev = it.ty; }
     const over = prev - (H - 12); if (over > 0) for (const it of list) it.ty -= over;      // keep the stack on screen
-    const tx = side === "left" ? Math.max(8, cx - halfWidth - 22) : Math.min(W - 8, cx + halfWidth + 22);
+    const under = list.length ? 12 - list[0].ty : 0; if (under > 0) for (const it of list) it.ty += under;
+    // 按本列最长文字宽度收边，避免长标签被舞台左右边缘裁掉
+    const maxW = list.reduce((m, it) => Math.max(m, g.measureText(it.text).width), 0);
+    const tx = side === "left" ? Math.max(8 + maxW, cx - halfWidth - 22)
+                               : Math.min(W - 8 - maxW, cx + halfWidth + 22);
     for (const it of list) {
       const y = it.ty;
       g.strokeStyle = it.color; g.globalAlpha = 0.75; g.lineWidth = 1;
@@ -109,7 +114,7 @@ export function drawLabels(g: CanvasRenderingContext2D, lens: Lens | null): void
     const P = rig.pts, at = (a: number, b: number, k: number) => ({ ax: W - (P[a].x + (P[b].x - P[a].x) * k), ay: H - (P[a].y + (P[b].y - P[a].y) * k) });
     const items = [["Distal phalanx", 11, 12, 0.5], ["Middle phalanx", 10, 11, 0.5], ["Proximal phalanx", 9, 10, 0.5],
                    ["Metacarpal", 0, 9, 0.62], ["Carpal bones (wrist)", 0, 9, 0.1]]
-      .map(([text, a, b, k]) => Object.assign({ text, color: LABEL_COLOR.hands }, at(a as number, b as number, k as number)))
+      .map(([text, a, b, k]) => Object.assign({ text: tLabel(text as string), color: LABEL_COLOR.hands }, at(a as number, b as number, k as number)))
       .filter(it => !lens || Math.hypot(it.ax - lens.x, it.ay - lens.y) <= lens.r);
     let lo = 1e9, hi = -1e9; for (const p of P) { lo = Math.min(lo, W - p.x); hi = Math.max(hi, W - p.x); }
     // put all of a hand's labels on its outer side, away from the head

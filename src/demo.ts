@@ -1,5 +1,5 @@
 // 内置演示场景（用 #demo 打开）：不需要摄像头，用假人与数据集自带的手部走完同一条渲染管线。
-import { $, setStatus } from "./dom";
+import { $ } from "./dom";
 import { view, head } from "./runtime";
 import { META, FIT_IDS } from "./assets";
 import { updateHead } from "./head";
@@ -7,7 +7,6 @@ import { renderFrame } from "./loop";
 
 export function demoLoop(): void {
   $("intro").hidden = true;
-  setStatus("Demo scene (no camera).", "ok");
   const THREE = view.THREE;
   const params = new URLSearchParams(location.search), still = params.has("still");
   const base = META.demoHand, cx = base[9][0], cy = base[9][1], cz = base[9][2];
