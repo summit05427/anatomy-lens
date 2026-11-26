@@ -1,6 +1,6 @@
 // 头部：模型装配、位姿平滑、屏幕贴合校正与图层/剖切应用。
 import type * as THREE_NS from "three";
-import { view, head, clip } from "./runtime";
+import { view, head, clip, idle } from "./runtime";
 import { META, FIT_IDS } from "./assets";
 import { makeMat } from "./materials";
 import { S } from "./state";
@@ -98,6 +98,7 @@ export function applyLayers(): void {
   for (const k in head.meshes) {
     const { mesh, layer } = head.meshes[k], u = mesh.material.uniforms;
     mesh.visible = layer === "veil" ? true : !!S[layer];
+    if (idle.on && (layer === "outline" || layer === "veil")) mesh.visible = false;   // 展示态只留骨骼，避免整头轮廓与暗色遮罩抢戏
     // x-ray light adds up, so layers with many overlapping surfaces get a lower share
     u.uGain.value = (S.style === "solid" && k !== "outline") ? Math.min(1.25, 0.6 + 0.4 * S.bright) : S.bright * (XRAY_GAIN[k] || 1) * (layer === "outline" ? 1 : share);
     u.uOpacity.value = layer === "veil" ? 1 - S.real : 1;

@@ -59,4 +59,7 @@ export const head: HeadState = {
 
 export const hands: { rigs: HandRig[] } = { rigs: [] };
 
+// 空闲展示态：为 true 时隐藏头部轮廓等只在实时画面里有意义的图层
+export const idle = { on: false };
+
 export const clip: ClipState = { on: 0, x: 1, y: 0, w: 0 };

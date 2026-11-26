@@ -11,6 +11,7 @@ import { initLabelMath } from "./labels";
 import { applyStyle } from "./materials";
 import { initPointer, loadTrackers, liveLoop } from "./loop";
 import { demoLoop } from "./demo";
+import { startIdle, stopIdle } from "./idle";
 import { applyI18n, bindLangToggle, t, tf } from "./i18n";
 
 const DEMO = location.hash === "#demo";
@@ -49,10 +50,13 @@ function buildScene(): void {
   resize();
 }
 
+let booted = false;
 async function boot(): Promise<void> {
+  if (booted) return;
   view.THREE = await import(/* @vite-ignore */ DEMO && new URLSearchParams(location.search).get("three") || THREE_URL);
   initHeadMath(view.THREE); initHandMath(view.THREE); initLabelMath(view.THREE);
   buildScene();
+  booted = true;
 }
 
 $("start").onclick = async () => {
@@ -67,6 +71,7 @@ $("start").onclick = async () => {
     await video.play();
     if (video.videoWidth && video.videoHeight) stage.style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
     $("intro").hidden = true;
+    stopIdle();                                          // 收开展示件，让出实时画面
     stageKey = "stage.engine"; showLoader(stageKey);
     await boot();
     stageKey = "stage.trackers"; showLoader(stageKey);
@@ -90,4 +95,9 @@ if (DEMO) {
   showLoader("stage.engine");
   boot().then(demoLoop).then(() => requestAnimationFrame(() => requestAnimationFrame(hideLoader)))
     .catch((e: any) => { hideLoader(); setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"); });
+} else {
+  // 先建好场景并展示两个自动旋转模型，点启动后直接进入追踪
+  boot()
+    .then(() => { $("intro").classList.add("idle-ready"); startIdle(); })
+    .catch((e: any) => setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"));
 }

@@ -177,12 +177,25 @@
   #shade, #gl { transform:scaleX(-1); pointer-events:none; }
   #hud { pointer-events:none; }
 
-  #intro { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
-           justify-content:center; gap:16px; text-align:center; padding:32px; }
-  #intro h2 { margin:0; font-size:26px; font-weight:600; letter-spacing:.3em; text-transform:uppercase; color:var(--fg); }
-  #intro p { margin:0; max-width:46ch; color:var(--fg-2); font-size:12.5px; line-height:1.75; }
+  #intro { position:absolute; inset:0; text-align:center; }
+  .intro-head { position:absolute; top:2.5%; left:8%; right:8%; }
+  #intro h2 { margin:0; font-size:20px; font-weight:600; letter-spacing:.26em; text-transform:uppercase; color:var(--fg); }
+  #intro p { margin:4px auto 0; max-width:min(92%, 560px); color:var(--fg-2); font-size:12.5px; line-height:1.5; }
 
-  /* 启动按钮：暗色半透明，仅用红点与悬停描边点睛 */
+  /* 空闲展示卡：两卡在舞台中垂直居中，模型在卡内居中旋转 */
+  .idle-card { position:absolute; top:19.5%; width:43%; height:71%; margin:0;
+               border:1px solid rgba(255,255,255,.06); border-radius:18px;
+               background:radial-gradient(ellipse at 50% 46%, rgba(163,230,53,.05), rgba(255,255,255,.012) 60%, transparent 80%);
+               box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 18px 44px rgba(0,0,0,.32);
+               pointer-events:none; }
+  .idle-card[data-model="skull"] { left:3%; }
+  .idle-card[data-model="hand"] { left:54%; }
+  .idle-spin { position:absolute; left:50%; top:40%; width:18px; height:18px; margin:-9px 0 0 -9px;
+               border-radius:50%; border:2px solid rgba(163,230,53,.2); border-top-color:var(--accent);
+               animation:spin .9s linear infinite; transition:opacity .35s ease; }
+  #intro.idle-ready .idle-spin { opacity:0; }
+
+  /* 启动按钮：暗色半透明，仅用绿点与悬停描边点睛 */
   button.big { display:inline-flex; align-items:center; gap:9px; margin-top:6px;
                font:inherit; font-size:13px; font-weight:600; color:var(--fg);
                background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.14);
@@ -193,6 +206,7 @@
   button.big:hover { background:rgba(163,230,53,.10); border-color:var(--accent-line); }
   button.big:active { transform:translateY(1px); }
   button.big:disabled { opacity:.45; cursor:default; }
+  #intro button.big { margin-top:8px; padding:8px 18px; }
 
   #status { position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
             max-width:min(88%, 520px); padding:8px 12px; border-radius:8px;
@@ -376,9 +390,17 @@
       <canvas id="gl"></canvas>
       <canvas id="hud"></canvas>
       <div id="intro">
-        <h2>AnatomyLens</h2>
-        <p data-i18n="intro.desc"></p>
-        <button class="big" id="start" type="button" data-i18n="intro.start"></button>
+        <div class="intro-head">
+          <h2>AnatomyLens</h2>
+          <p data-i18n="intro.desc"></p>
+          <button class="big" id="start" type="button" data-i18n="intro.start"></button>
+        </div>
+        <figure class="idle-card" data-model="skull">
+          <span class="idle-spin" aria-hidden="true"></span>
+        </figure>
+        <figure class="idle-card" data-model="hand">
+          <span class="idle-spin" aria-hidden="true"></span>
+        </figure>
       </div>
       <div id="status" role="status" hidden></div>
     </div>
@@ -670,6 +692,7 @@ var head = {
   jaw: 0
 };
 var hands = { rigs: [] };
+var idle = { on: false };
 var clip = { on: 0, x: 1, y: 0, w: 0 };
 
 // src/config.ts
@@ -1091,6 +1114,7 @@ function applyLayers() {
   for (const k in head.meshes) {
     const { mesh, layer } = head.meshes[k], u = mesh.material.uniforms;
     mesh.visible = layer === "veil" ? true : !!S[layer];
+    if (idle.on && (layer === "outline" || layer === "veil")) mesh.visible = false;
     u.uGain.value = S.style === "solid" && k !== "outline" ? Math.min(1.25, 0.6 + 0.4 * S.bright) : S.bright * (XRAY_GAIN[k] || 1) * (layer === "outline" ? 1 : share);
     u.uOpacity.value = layer === "veil" ? 1 - S.real : 1;
     u.uClipOn.value = clipOn;
@@ -1614,6 +1638,84 @@ function demoLoop() {
   tick();
 }
 
+// src/idle.ts
+var raf = 0;
+var running = false;
+var startedAt = 0;
+var mat4 = null;
+var SKULL_POS = [29.7, -5.5, -48];
+var SKULL_SCALE = 1.05;
+var HAND_X = 0.243;
+var HAND_Y = 0.508;
+function startIdle() {
+  const THREE = view.THREE;
+  if (!THREE || running) return;
+  running = true;
+  startedAt = performance.now();
+  idle.on = true;
+  mat4 = new THREE.Matrix4();
+  const cran = head.meshes.cranium.mesh.geometry;
+  cran.computeBoundingBox();
+  const pivot = cran.boundingBox.getCenter(new THREE.Vector3());
+  const pivotInv = new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z);
+  const rot = new THREE.Matrix4(), eul = new THREE.Euler(), scl = new THREE.Vector3(SKULL_SCALE, SKULL_SCALE, SKULL_SCALE);
+  const base = META.demoHand, cx = base[9][0], cy = base[9][1], cz = base[9][2];
+  const k = 21e-4 * view.H / view.W * (4 / 3) * 1.22;
+  const v = new THREE.Vector3();
+  function tick() {
+    if (!running) return;
+    raf = requestAnimationFrame(tick);
+    const now = performance.now(), t2 = (now - startedAt) / 1e3;
+    const m = mat4;
+    eul.set(-0.06 + 0.04 * Math.sin(t2 * 0.7), 0.9 * Math.sin(t2 * 0.35), 0, "YXZ");
+    rot.makeRotationFromEuler(eul).scale(scl);
+    m.copy(rot).multiply(pivotInv);
+    m.setPosition(SKULL_POS[0], SKULL_POS[1] + 1.2 * Math.sin(t2 * 0.5), SKULL_POS[2]);
+    const lms = [];
+    for (const id of FIT_IDS) {
+      v.fromArray(META.fit[id]).applyMatrix4(m).applyMatrix4(view.baseProj);
+      lms[id] = { x: (v.x + 1) / 2, y: (1 - v.y) / 2, z: 0 };
+    }
+    updateHead(m.elements, lms, 0.08 + 0.05 * Math.sin(t2 * 0.8));
+    view.cam.projectionMatrix.copy(view.baseProj);
+    view.cam.projectionMatrixInverse.copy(view.cam.projectionMatrix).invert();
+    const a = 0.5 * Math.sin(t2 * 0.42);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const hand = base.map((p) => {
+      const dx = p[0] - cx, dz = p[1] - cy;
+      return {
+        x: HAND_X + (dx * ca - dz * sa) * k,
+        y: HAND_Y + (p[2] - cz) * k * view.W / view.H,
+        z: (dx * sa + dz * ca) * k
+      };
+    });
+    renderFrame(now, FIT_IDS.map((id) => lms[id]), [hand], [true]);
+  }
+  tick();
+}
+function stopIdle() {
+  running = false;
+  idle.on = false;
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+  head.found = false;
+  head.fitS = 1;
+  head.fitX = 0;
+  head.fitY = 0;
+  head.jaw = 0;
+  if (head.group) head.group.visible = false;
+  for (const r of hands.rigs) {
+    r.group.visible = false;
+    r.pts = null;
+    r.seen = 0;
+  }
+  view.renderer?.clear();
+  for (const id of ["shade", "hud"]) {
+    const c = $(id);
+    c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  }
+}
+
 // src/main.ts
 var DEMO = location.hash === "#demo";
 var stage2 = $("stage");
@@ -1652,7 +1754,9 @@ function buildScene() {
   applyStyle();
   resize();
 }
+var booted = false;
 async function boot() {
+  if (booted) return;
   view.THREE = await import(
     /* @vite-ignore */
     DEMO && new URLSearchParams(location.search).get("three") || THREE_URL
@@ -1661,6 +1765,7 @@ async function boot() {
   initHandMath(view.THREE);
   initLabelMath(view.THREE);
   buildScene();
+  booted = true;
 }
 $("start").onclick = async () => {
   $("start").disabled = true;
@@ -1676,6 +1781,7 @@ $("start").onclick = async () => {
     await video.play();
     if (video.videoWidth && video.videoHeight) stage2.style.setProperty("--ar", (video.videoWidth / video.videoHeight).toFixed(4));
     $("intro").hidden = true;
+    stopIdle();
     stageKey = "stage.engine";
     showLoader(stageKey);
     await boot();
@@ -1705,6 +1811,11 @@ if (DEMO) {
     hideLoader();
     setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad");
   });
+} else {
+  boot().then(() => {
+    $("intro").classList.add("idle-ready");
+    startIdle();
+  }).catch((e) => setStatus(tf("err.load", { stage: t("stage.engine"), msg: e.message }), "bad"));
 }
 
 </script>
