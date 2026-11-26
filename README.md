@@ -2,7 +2,7 @@
 
 用摄像头实时「透视」你自己：镜头里看到的不只是脸和手，还有皮下的颅骨、脑、肌肉、眼球和手骨。
 
-整个应用就是一个文件 `index.html`，无需安装、无需后端、无需构建。打开页面、允许摄像头，解剖模型会跟随你的头部姿态实时贴合，抬起手就能看到指骨随手指屈伸。
+打开页面、允许摄像头，解剖模型会跟随你的头部姿态实时贴合，抬起手就能看到指骨随手指屈伸。源码按职责拆分为多个 TypeScript 模块，构建后仍产出**单个 `index.html`**，拷贝即可分发。
 
 > 本项目是面向科普展示与交互设计的可视化作品，不是医疗器械，也不提供任何诊断参考。
 
@@ -18,22 +18,26 @@
 - **贴脸微调**：整体缩放、宽 / 高 / 深比例、三轴位移共 7 个滑杆，可手动校正模型与面部的贴合度。
 - **调试视图**：可显示面部与手部关键点、姿态角、帧率等实时数据。
 
-## 运行
-
-无需安装依赖，`index.html` 即最终产物。任选一种方式：
+## 开发与构建
 
 ```bash
-# 方式一：任意静态服务器（推荐）
-python -m http.server 8000
-# 然后访问 http://localhost:8000/index.html
+npm install          # 安装 esbuild / typescript / @types/three
+npm run dev          # 监听 src/ 改动，自动重新生成根目录 index.html
+npm run build        # 一次性构建，产出根目录 index.html
+npm run typecheck    # 可选：tsc --noEmit 静态类型检查
+```
 
-# 方式二：用浏览器直接打开 index.html
+构建完成后，用任意静态服务器托管仓库根目录即可预览：
+
+```bash
+python -m http.server 8000
+# 打开 http://localhost:8000/index.html
 ```
 
 运行要求：
 
 - 现代浏览器（Chrome / Edge 为主），需支持 WebGL、ES Module 与 `getUserMedia`。
-- 摄像头权限。浏览器要求**安全上下文**：`https://` 或 `http://localhost`；直接以 `file://` 打开时摄像头是否可用取决于浏览器策略。
+- 摄像头权限。浏览器要求**安全上下文**：`https://` 或 `http://localhost`。
 - 首次加载需要访问公网 CDN（three.js、MediaPipe 运行时与模型），断网环境下无法启动。
 
 ### 无摄像头的演示模式
@@ -45,24 +49,59 @@ index.html#demo?dump       1.5 秒后把各图层合成为一张 PNG 插入页�
 index.html#demo?three=URL  指定 three.js 的加载地址（仅演示模式生效）
 ```
 
-## 技术栈
-
-| 项目 | 说明 |
-| --- | --- |
-| three.js `0.160.0` | WebGL 渲染，自定义 `ShaderMaterial` 实现 X-ray 边缘发光与实体着色 |
-| `@mediapipe/tasks-vision` `0.10.14` | FaceLandmarker（人脸关键点 + 位姿矩阵 + 表情系数）、HandLandmarker（21 点手部关键点） |
-| 原生 ES Module + Canvas 2D | 无框架，画面由视频、遮罩、WebGL、HUD 四层画布叠加而成 |
-| localStorage | 保存用户偏好（键名 `anatomylens_settings`） |
-
-模型数据以内嵌方式分发：`index.html` 中的 `#meshmeta` 存放标签锚点与网格量化参数，`#meshdata` 存放经 16 位量化的二进制网格（base64 编码，约 2.0 MB，23 个网格 / 约 11.3 万顶点）。这样整个作品保持单文件、可离线拷贝传播。
+`#demo` 是当前唯一的自动化验证手段：改动后打开它，确认模型、着色与标签仍正常。
 
 ## 目录结构
 
 ```text
-.
-├── index.html    # 应用本体：样式、界面、模型的量化数据与全部逻辑
-└── README.md     # 本文档
+index.html            # 构建产物（生成文件，请勿手改）
+build.mjs             # 构建脚本：打包 src/ 并内联进模板
+package.json
+tsconfig.json
+src/
+  index.html          # 页面模板（DOM + CSS），含 <!-- APP --> 占位
+  main.ts             # 入口与装配：唯一知道初始化顺序的地方
+  config.ts           # 外部依赖地址、相机 FOV、默认值、图层与常量
+  types.ts            # 关键数据契约：META、Settings、运行时容器
+  runtime.ts          # 跨模块共享的可变容器（view / head / hands / clip）
+  dom.ts              # DOM 访问与状态栏
+  state.ts            # 用户设置、localStorage、控件绑定
+  assets.ts           # 模型解码（量化 -> BufferGeometry）
+  assets/meshdata.ts  # 生成文件：内嵌的模型元信息与 base64 数据
+  materials.ts        # 着色器、材质与 X 光/实体切换
+  scene.ts            # 渲染器、双相机、尺寸变化
+  head.ts             # 头部装配、位姿贴合、图层与剖切
+  hands.ts            # 手部装配、骨骼驱动、手部遮罩
+  labels.ts           # 标签投影、剔除与排版
+  loop.ts             # 每帧管线与追踪器加载
+  demo.ts             # 演示模式
 ```
+
+### 扩展时改哪里
+
+| 想做的事 | 只需要改 |
+| --- | --- |
+| 增删一个解剖图层 | `src/config.ts` 的 `LAYERS` + `src/index.html` 的复选框 |
+| 改 X 光观感 / 加渲染模式 | `src/materials.ts` |
+| 改贴合算法 / 支持多人 | `src/head.ts` |
+| 加手势或指尖交互 | `src/hands.ts` |
+| 改标签样式 / 加标注 | `src/labels.ts` |
+| 加右侧面板控件 | `src/index.html` + `src/state.ts` |
+| 换追踪模型 / 升级版本 | `src/config.ts` + `src/loop.ts` |
+| 换一套解剖模型 | 重新生成 `src/assets/meshdata.ts`（见下） |
+
+模型数据格式为 16 位量化网格，`#meshmeta` 中记录了每个网格的 `min/size/offV/offI/nv/ni`。替换模型时需要同步生成新的 `meshdata.ts`，并保证 `offV` 为偶数、单个网格顶点数小于 65536。
+
+## 技术栈
+
+| 项目 | 说明 |
+| --- | --- |
+| TypeScript 5 | 源码语言，仅对关键契约标注类型 |
+| esbuild | 打包 + 内联为单文件 HTML |
+| three.js `0.160.0` | WebGL 渲染，自定义 `ShaderMaterial` 实现 X-ray 边缘发光与实体着色 |
+| `@mediapipe/tasks-vision` `0.10.14` | FaceLandmarker（人脸关键点 + 位姿矩阵 + 表情系数）、HandLandmarker（21 点手部关键点） |
+| Canvas 2D | 手部遮罩、标签、镜片环与调试信息 |
+| localStorage | 保存用户偏好（键名 `anatomylens_settings`） |
 
 ## 隐私
 

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AnatomyLens</title>
+<style>
+  :root { --bg:#090c13; --panel:#141926; --line:#262d42; --fg:#eef1f8; --dim:#8b95b2;
+          --accent:#7fd1ff; --ok:#57d98a; --bad:#ff5d73; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg);
+              font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { display:flex; gap:20px; padding:20px; justify-content:center; align-items:flex-start; }
+  .stagecol { flex:1 1 auto; min-width:0; display:flex; justify-content:center; }
+  .stage { position:relative; width:min(100%, calc((100vh - 40px) * var(--ar, 1.3333))); aspect-ratio:var(--ar, 1.3333);
+           background:radial-gradient(ellipse at 50% 40%, #131a2b, #05070c 75%); border:1px solid var(--line);
+           border-radius:16px; overflow:hidden; }
+  .stage video, .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #video { object-fit:cover; transform:scaleX(-1); }
+  #shade, #gl { transform:scaleX(-1); pointer-events:none; }
+  #hud { pointer-events:none; }
+  #intro { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:14px; text-align:center; padding:24px; }
+  #intro h2 { margin:0; font-size:30px; letter-spacing:.04em; font-weight:800; }
+  #intro p { margin:0; color:var(--dim); max-width:46ch; }
+  button.big { font:inherit; font-weight:700; font-size:17px; color:#06121c; background:var(--accent);
+               border:0; border-radius:12px; padding:13px 22px; cursor:pointer; }
+  button.big:disabled { opacity:.6; cursor:default; }
+  aside { flex:0 0 330px; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:24px; letter-spacing:.03em; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:13px 15px; }
+  .panel h3 { margin:0 0 9px; font-size:12px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.09em; }
+  #status { font-weight:600; font-size:14px; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; }
+  .chips button, .seg button { font:inherit; font-size:13px; color:var(--fg); background:#0b0f18; border:1px solid var(--line);
+                  border-radius:9px; padding:7px 11px; cursor:pointer; }
+  .chips button:hover, .seg button:hover { border-color:var(--accent); }
+  .seg { display:flex; gap:7px; }
+  .seg button { flex:1; }
+  .seg button.on { background:var(--accent); color:#06121c; border-color:var(--accent); font-weight:700; }
+  .checks { display:grid; grid-template-columns:1fr 1fr; gap:7px 12px; margin-top:11px; }
+  label.ck { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
+  label.ck i { width:10px; height:10px; border-radius:50%; flex:none; }
+  input[type=checkbox] { width:17px; height:17px; margin:0; accent-color:var(--accent); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px; margin-top:11px; }
+  .row:first-of-type { margin-top:0; }
+  .row input[type=range] { flex:1; max-width:52%; accent-color:var(--accent); }
+  .row label b { font-weight:500; color:var(--dim); font-size:12px; margin-left:4px; font-variant-numeric:tabular-nums; }
+  select { font:inherit; font-size:14px; color:var(--fg); background:#0b0f18; border:1px solid var(--line);
+           border-radius:8px; padding:6px 8px; max-width:60%; }
+  #data { margin:11px 0 0; padding:9px 11px; background:#0b0f18; border:1px solid var(--line); border-radius:8px;
+          font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; font-variant-numeric:tabular-nums; }
+  details summary { cursor:pointer; font-size:13px; color:var(--dim); }
+  details[open] summary { margin-bottom:10px; }
+  .small { font-size:12px; color:var(--dim); margin:0; }
+  .linkbtn { font:inherit; font-size:12px; color:var(--accent); background:none; border:0; padding:0; cursor:pointer; margin-top:10px; }
+  [hidden] { display:none !important; }
+  @media (max-width:900px) { .wrap { flex-direction:column; align-items:stretch; } aside { flex:none; } .stage { width:100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stagecol">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="shade"></canvas>
+      <canvas id="gl"></canvas>
+      <canvas id="hud"></canvas>
+      <div id="intro">
+        <h2>ANATOMYLENS</h2>
+        <p>See the skull, brain and muscles inside your own head, tracked live through your camera. Hold a hand up to see its bones.</p>
+        <button class="big" id="start">Start camera</button>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <h1>AnatomyLens</h1>
+    <div class="panel"><div id="status">Click Start camera, then allow the camera.</div></div>
+
+    <div class="panel">
+      <h3>Layers</h3>
+      <div class="chips">
+        <button data-preset="skull">Skull</button>
+        <button data-preset="brain">Brain</button>
+        <button data-preset="muscles">Muscles</button>
+        <button data-preset="all">Everything</button>
+      </div>
+      <div class="checks">
+        <label class="ck"><input type="checkbox" id="L_skull"><i style="background:#bfe3ff"></i>Skull</label>
+        <label class="ck"><input type="checkbox" id="L_brain"><i style="background:#ff9fc0"></i>Brain</label>
+        <label class="ck"><input type="checkbox" id="L_muscles"><i style="background:#ff6b5e"></i>Muscles</label>
+        <label class="ck"><input type="checkbox" id="L_eyes"><i style="background:#fff3a8"></i>Eyes</label>
+        <label class="ck"><input type="checkbox" id="L_outline"><i style="background:#6fb6ff"></i>Head outline</label>
+        <label class="ck"><input type="checkbox" id="L_hands"><i style="background:#d9f0ff"></i>Hand bones</label>
+      </div>
+      <div class="row" style="margin-top:13px;border-top:1px solid var(--line);padding-top:11px">
+        <label class="ck" style="font-weight:600"><input type="checkbox" id="labels">Show labels</label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Look</h3>
+      <div class="seg" id="style">
+        <button data-style="xray">X-ray</button>
+        <button data-style="solid">Solid</button>
+      </div>
+      <div class="row"><label for="bright">Brightness</label><input id="bright" type="range" min="0.3" max="2.2" step="0.01"></div>
+    </div>
+
+    <div class="panel">
+      <h3>Mixed reality</h3>
+      <div class="row"><label for="real">Real me showing through</label><input id="real" type="range" min="0" max="1" step="0.01"></div>
+      <div class="row"><label for="feather">Edge feather <b id="featherv"></b></label><input id="feather" type="range" min="0" max="1" step="0.01"></div>
+      <div class="row">
+        <label for="reveal">Reveal</label>
+        <select id="reveal">
+          <option value="whole">Whole head</option>
+          <option value="left">Left half only</option>
+          <option value="right">Right half only</option>
+          <option value="top">Top of the head only</option>
+          <option value="bottom">Lower face only</option>
+          <option value="lens">X-ray lens (follows your fingertip)</option>
+        </select>
+      </div>
+      <div class="row" id="cutrow"><label for="cut" id="cutlabel">Cut position</label><input id="cut" type="range" min="0" max="1" step="0.005"></div>
+    </div>
+
+    <div class="panel">
+      <label class="ck"><input type="checkbox" id="showdata">Show tracking data</label>
+      <pre id="data" hidden></pre>
+    </div>
+
+    <div class="panel">
+      <h3>Fit to my head</h3>
+      <div class="row"><label for="fs">Overall size <b id="fsv"></b></label><input id="fs" type="range" min="0.7" max="1.4" step="0.005"></div>
+      <div class="row"><label for="fw">Width <b id="fwv"></b></label><input id="fw" type="range" min="0.8" max="1.25" step="0.005"></div>
+      <div class="row"><label for="fh">Height <b id="fhv"></b></label><input id="fh" type="range" min="0.8" max="1.25" step="0.005"></div>
+      <div class="row"><label for="fd">Depth <b id="fdv"></b></label><input id="fd" type="range" min="0.8" max="1.25" step="0.005"></div>
+      <div class="row"><label for="fx">Left / right <b id="fxv"></b></label><input id="fx" type="range" min="-3" max="3" step="0.1"></div>
+      <div class="row"><label for="fy">Up / down <b id="fyv"></b></label><input id="fy" type="range" min="-4" max="4" step="0.1"></div>
+      <div class="row"><label for="fz">Forward / back <b id="fzv"></b></label><input id="fz" type="range" min="-4" max="4" step="0.1"></div>
+      <button class="linkbtn" id="fitreset" type="button">Reset fit</button>
+      <p class="small" style="margin-top:8px">Tip: pick the Solid look and set "Real me showing through" to about half, then line the skull up with your face.</p>
+    </div>
+
+    <p class="small">The anatomy is a real 3D dataset of one adult, scaled and pinned to your head. It shows where structures typically sit, not a scan of you, and it is not a medical tool. Video is processed on this computer and never uploaded.</p>
+    <p class="small">Anatomy models: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution-Share Alike 2.1 Japan. Models were simplified and re-aligned.</p>
+  </aside>
+</div>
+
+<!-- APP -->
+</body>
+</html>
